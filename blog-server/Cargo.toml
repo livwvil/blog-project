@@ -8,5 +8,11 @@ name = "blog-server"
 path = "src/main.rs"
 
 [dependencies]
+anyhow = "1"
 blog-proto.workspace = true
+dotenvy = "0.15"
 serde.workspace = true
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "time"] }
