@@ -1,0 +1,97 @@
+use async_trait::async_trait;
+use sqlx::{PgPool, Row, postgres::PgRow};
+use tracing::{error, info};
+
+use crate::domain::{error::DomainError, user::User};
+
+#[async_trait]
+pub trait UserRepository: Send + Sync {
+    async fn create(
+        &self,
+        username: &str,
+        email: &str,
+        password_hash: &str,
+    ) -> Result<User, DomainError>;
+
+    async fn find_by_username(&self, username: &str) -> Result<Option<User>, DomainError>;
+}
+
+#[derive(Clone)]
+pub struct PostgresUserRepository {
+    pool: PgPool,
+}
+
+impl PostgresUserRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl UserRepository for PostgresUserRepository {
+    async fn create(
+        &self,
+        username: &str,
+        email: &str,
+        password_hash: &str,
+    ) -> Result<User, DomainError> {
+        let user = sqlx::query(
+            r#"
+            INSERT INTO users (username, email, password_hash)
+            VALUES ($1, $2, $3)
+            RETURNING id, username, email, password_hash, created_at
+            "#,
+        )
+        .bind(username)
+        .bind(email)
+        .bind(password_hash)
+        .fetch_one(&self.pool)
+        .await
+        .and_then(map_row)
+        .map_err(|error| {
+            error!("failed to create user: {}", error);
+            if let Some(db_error) = error.as_database_error()
+                && db_error.is_unique_violation()
+                && matches!(
+                    db_error.constraint(),
+                    Some("users_username_key" | "users_email_key")
+                )
+            {
+                return DomainError::UserAlreadyExists;
+            }
+
+            DomainError::Internal(format!("database error: {}", error))
+        })?;
+
+        info!(user_id = %user.id, email = %user.email, "user created");
+        Ok(user)
+    }
+
+    async fn find_by_username(&self, username: &str) -> Result<Option<User>, DomainError> {
+        sqlx::query(
+            r#"
+            SELECT id, username, email, password_hash, created_at
+            FROM users
+            WHERE username = $1
+            "#,
+        )
+        .bind(username)
+        .fetch_optional(&self.pool)
+        .await
+        .and_then(|row| row.map(map_row).transpose())
+        .map_err(|error| {
+            error!(%error, "failed to find user by username");
+            DomainError::Internal(format!("database error: {}", error))
+        })
+    }
+}
+
+fn map_row(row: PgRow) -> Result<User, sqlx::Error> {
+    Ok(User {
+        id: row.try_get("id")?,
+        username: row.try_get("username")?,
+        email: row.try_get("email")?,
+        password_hash: row.try_get("password_hash")?,
+        created_at: row.try_get("created_at")?,
+    })
+}

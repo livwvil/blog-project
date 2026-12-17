@@ -14,4 +14,6 @@ pub enum DomainError {
     Forbidden,
     #[error("validation failed: {0}")]
     Validation(String),
+    #[error("internal error: {0}")]
+    Internal(String),
 }
