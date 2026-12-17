@@ -1,0 +1,11 @@
+[package]
+name = "blog-client"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+blog-proto.workspace = true
+serde.workspace = true

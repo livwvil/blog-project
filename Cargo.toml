@@ -1,0 +1,8 @@
+[workspace]
+members = ["blog-proto", "blog-server", "blog-client", "blog-cli", "blog-wasm"]
+resolver = "3"
+
+[workspace.dependencies]
+blog-client = { path = "blog-client" }
+blog-proto = { path = "blog-proto" }
+serde = { version = "1", features = ["derive"] }
