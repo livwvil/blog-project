@@ -51,6 +51,11 @@ impl User {
                 "username and email must be at most 255 characters long".into(),
             ));
         }
+        if username.contains('\0') || email.contains('\0') {
+            return Err(DomainError::Validation(
+                "username and email must not contain a null character".into(),
+            ));
+        }
 
         Ok(())
     }
