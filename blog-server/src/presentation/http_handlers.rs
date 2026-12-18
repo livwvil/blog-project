@@ -75,12 +75,6 @@ async fn create_post(
     request: web::Json<CreatePostRequest>,
 ) -> Result<HttpResponse, DomainError> {
     let post = blog.create_post(user.user_id, request.into_inner()).await?;
-    tracing::info!(
-        user_id = user.user_id,
-        username = %user.username,
-        post_id = post.id,
-        "post created"
-    );
     Ok(HttpResponse::Created().json(post))
 }
 
@@ -101,12 +95,6 @@ async fn update_post(
     let post = blog
         .update_post(id.into_inner(), user.user_id, request.into_inner())
         .await?;
-    tracing::info!(
-        user_id = user.user_id,
-        username = %user.username,
-        post_id = post.id,
-        "post updated"
-    );
     Ok(HttpResponse::Ok().json(post))
 }
 
@@ -115,14 +103,7 @@ async fn delete_post(
     user: AuthenticatedUser,
     id: web::Path<i64>,
 ) -> Result<HttpResponse, DomainError> {
-    let id = id.into_inner();
-    blog.delete_post(id, user.user_id).await?;
-    tracing::info!(
-        user_id = user.user_id,
-        username = %user.username,
-        post_id = id,
-        "post deleted"
-    );
+    blog.delete_post(id.into_inner(), user.user_id).await?;
     Ok(HttpResponse::NoContent().finish())
 }
 

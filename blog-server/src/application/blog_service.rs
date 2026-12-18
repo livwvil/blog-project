@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use tracing::info;
+
 use crate::{
     data::post_repository::{PostPage, PostRepository},
     domain::{
@@ -25,9 +27,12 @@ impl<R: PostRepository> BlogService<R> {
         author_id: i64,
         request: CreatePostRequest,
     ) -> Result<Post, DomainError> {
-        self.repository
+        let post = self
+            .repository
             .create(author_id, &request.title, &request.content)
-            .await
+            .await?;
+        info!(post_id = post.id, user_id = author_id, "post created");
+        Ok(post)
     }
 
     pub async fn get_post(&self, id: i64) -> Result<Post, DomainError> {
@@ -45,14 +50,19 @@ impl<R: PostRepository> BlogService<R> {
     ) -> Result<Post, DomainError> {
         self.ensure_author(id, user_id).await?;
         request.validate()?;
-        self.repository
+        let post = self
+            .repository
             .update(id, request.title.as_deref(), request.content.as_deref())
-            .await
+            .await?;
+        info!(post_id = post.id, user_id, "post updated");
+        Ok(post)
     }
 
     pub async fn delete_post(&self, id: i64, user_id: i64) -> Result<(), DomainError> {
         self.ensure_author(id, user_id).await?;
-        self.repository.delete(id).await
+        self.repository.delete(id).await?;
+        info!(post_id = id, user_id, "post deleted");
+        Ok(())
     }
 
     pub async fn list_posts(

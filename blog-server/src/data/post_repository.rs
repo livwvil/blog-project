@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use sqlx::{PgPool, Row, postgres::PgRow};
-use tracing::{error, info};
+use tracing::error;
 
 use crate::domain::{error::DomainError, post::Post};
 
@@ -49,7 +49,7 @@ impl PostRepository for PostgresPostRepository {
     ) -> Result<Post, DomainError> {
         Post::validate_fields(Some(title), Some(content))?;
 
-        let post = sqlx::query(
+        sqlx::query(
             r#"
             INSERT INTO posts (author_id, title, content)
             VALUES ($1, $2, $3)
@@ -65,10 +65,7 @@ impl PostRepository for PostgresPostRepository {
             error!(%e, author_id, "failed to create post");
             DomainError::Internal(format!("database error: {}", e))
         })
-        .and_then(map_row)?;
-
-        info!(post_id = post.id, author_id, "post created");
-        Ok(post)
+        .and_then(map_row)
     }
 
     async fn get(&self, id: i64) -> Result<Option<Post>, DomainError> {
@@ -97,7 +94,7 @@ impl PostRepository for PostgresPostRepository {
     ) -> Result<Post, DomainError> {
         Post::validate_fields(title, content)?;
 
-        let post = sqlx::query(
+        sqlx::query(
             r#"
             UPDATE posts
             SET title = COALESCE($2, title),
@@ -117,10 +114,7 @@ impl PostRepository for PostgresPostRepository {
             DomainError::Internal(format!("database error: {}", e))
         })
         .and_then(|row| row.map(map_row).transpose())?
-        .ok_or(DomainError::PostNotFound(id))?;
-
-        info!(post_id = post.id, "post updated");
-        Ok(post)
+        .ok_or(DomainError::PostNotFound(id))
     }
 
     async fn delete(&self, id: i64) -> Result<(), DomainError> {
@@ -137,7 +131,6 @@ impl PostRepository for PostgresPostRepository {
             return Err(DomainError::PostNotFound(id));
         }
 
-        info!(post_id = id, "post deleted");
         Ok(())
     }
 

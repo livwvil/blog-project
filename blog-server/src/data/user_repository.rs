@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use sqlx::{PgPool, Row, postgres::PgRow};
-use tracing::{error, info};
+use tracing::error;
 
 use crate::domain::{error::DomainError, user::User};
 
@@ -37,7 +37,7 @@ impl UserRepository for PostgresUserRepository {
     ) -> Result<User, DomainError> {
         User::validate_identity(username, email)?;
 
-        let user = sqlx::query(
+        sqlx::query(
             r#"
             INSERT INTO users (username, email, password_hash)
             VALUES ($1, $2, $3)
@@ -63,10 +63,7 @@ impl UserRepository for PostgresUserRepository {
 
             DomainError::Internal(format!("database error: {}", e))
         })
-        .and_then(map_row)?;
-
-        info!(user_id = user.id, email = %user.email(), "user created");
-        Ok(user)
+        .and_then(map_row)
     }
 
     async fn find_by_username(&self, username: &str) -> Result<Option<User>, DomainError> {

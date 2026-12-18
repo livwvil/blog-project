@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use argon2::password_hash;
+use tracing::info;
 
 use crate::{
     data::user_repository::UserRepository,
@@ -40,6 +41,7 @@ impl<R: UserRepository> AuthService<R> {
             .map_err(|error| DomainError::Internal(format!("password hashing failed: {error}")))?;
 
         let user = self.repository.create(&username, &email, &hash).await?;
+        info!(user_id = user.id, email = %user.email(), "user created");
         self.auth_response(user)
     }
 
