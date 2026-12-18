@@ -35,6 +35,8 @@ impl UserRepository for PostgresUserRepository {
         email: &str,
         password_hash: &str,
     ) -> Result<User, DomainError> {
+        User::validate_identity(username, email)?;
+
         let user = sqlx::query(
             r#"
             INSERT INTO users (username, email, password_hash)
@@ -47,7 +49,6 @@ impl UserRepository for PostgresUserRepository {
         .bind(password_hash)
         .fetch_one(&self.pool)
         .await
-        .and_then(map_row)
         .map_err(|e| {
             error!(%e, "failed to create user");
             if let Some(db_error) = e.as_database_error()
@@ -61,9 +62,10 @@ impl UserRepository for PostgresUserRepository {
             }
 
             DomainError::Internal(format!("database error: {}", e))
-        })?;
+        })
+        .and_then(map_row)?;
 
-        info!(user_id = user.id, email = %user.email, "user created");
+        info!(user_id = user.id, email = %user.email(), "user created");
         Ok(user)
     }
 
@@ -78,20 +80,30 @@ impl UserRepository for PostgresUserRepository {
         .bind(username)
         .fetch_optional(&self.pool)
         .await
-        .and_then(|row| row.map(map_row).transpose())
         .map_err(|e| {
             error!(%e, username, "failed to find user by username");
             DomainError::Internal(format!("database error: {}", e))
         })
+        .and_then(|row| row.map(map_row).transpose())
     }
 }
 
-fn map_row(row: PgRow) -> Result<User, sqlx::Error> {
-    Ok(User::new(
-        row.try_get("id")?,
-        row.try_get("username")?,
-        row.try_get("email")?,
-        row.try_get("password_hash")?,
-        row.try_get("created_at")?,
-    ))
+fn map_row(row: PgRow) -> Result<User, DomainError> {
+    let decode_error = |e: sqlx::Error| {
+        error!(%e, "failed to decode user row");
+        DomainError::Internal(format!("failed to decode user row: {e}"))
+    };
+
+    let id = row.try_get("id").map_err(decode_error)?;
+    User::new(
+        id,
+        row.try_get("username").map_err(decode_error)?,
+        row.try_get("email").map_err(decode_error)?,
+        row.try_get("password_hash").map_err(decode_error)?,
+        row.try_get("created_at").map_err(decode_error)?,
+    )
+    .map_err(|error| {
+        error!(%error, user_id = id, "invalid user data in database");
+        DomainError::Internal(format!("invalid user data in database: {error}"))
+    })
 }

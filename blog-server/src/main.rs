@@ -1,3 +1,4 @@
+mod application;
 mod data;
 mod domain;
 mod infrastructure;
