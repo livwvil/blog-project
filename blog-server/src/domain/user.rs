@@ -11,6 +11,24 @@ pub struct User {
     pub created_at: DateTime<Utc>,
 }
 
+impl User {
+    pub fn new(
+        id: i64,
+        username: String,
+        email: String,
+        password_hash: String,
+        created_at: DateTime<Utc>,
+    ) -> Self {
+        Self {
+            id,
+            username,
+            email,
+            password_hash,
+            created_at,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub struct RegisterRequest {
     pub username: String,

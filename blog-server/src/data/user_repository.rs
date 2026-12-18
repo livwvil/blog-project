@@ -48,9 +48,9 @@ impl UserRepository for PostgresUserRepository {
         .fetch_one(&self.pool)
         .await
         .and_then(map_row)
-        .map_err(|error| {
-            error!("failed to create user: {}", error);
-            if let Some(db_error) = error.as_database_error()
+        .map_err(|e| {
+            error!(%e, "failed to create user");
+            if let Some(db_error) = e.as_database_error()
                 && db_error.is_unique_violation()
                 && matches!(
                     db_error.constraint(),
@@ -60,10 +60,10 @@ impl UserRepository for PostgresUserRepository {
                 return DomainError::UserAlreadyExists;
             }
 
-            DomainError::Internal(format!("database error: {}", error))
+            DomainError::Internal(format!("database error: {}", e))
         })?;
 
-        info!(user_id = %user.id, email = %user.email, "user created");
+        info!(user_id = user.id, email = %user.email, "user created");
         Ok(user)
     }
 
@@ -79,19 +79,19 @@ impl UserRepository for PostgresUserRepository {
         .fetch_optional(&self.pool)
         .await
         .and_then(|row| row.map(map_row).transpose())
-        .map_err(|error| {
-            error!(%error, "failed to find user by username");
-            DomainError::Internal(format!("database error: {}", error))
+        .map_err(|e| {
+            error!(%e, username, "failed to find user by username");
+            DomainError::Internal(format!("database error: {}", e))
         })
     }
 }
 
 fn map_row(row: PgRow) -> Result<User, sqlx::Error> {
-    Ok(User {
-        id: row.try_get("id")?,
-        username: row.try_get("username")?,
-        email: row.try_get("email")?,
-        password_hash: row.try_get("password_hash")?,
-        created_at: row.try_get("created_at")?,
-    })
+    Ok(User::new(
+        row.try_get("id")?,
+        row.try_get("username")?,
+        row.try_get("email")?,
+        row.try_get("password_hash")?,
+        row.try_get("created_at")?,
+    ))
 }
