@@ -479,10 +479,13 @@ dependencies = [
  "chrono",
  "dotenvy",
  "jsonwebtoken",
+ "prost-types",
  "serde",
  "sqlx",
  "thiserror",
  "tokio",
+ "tokio-stream",
+ "tonic",
  "tracing",
  "tracing-subscriber",
 ]
