@@ -3,7 +3,9 @@ use argon2::{
     password_hash::{self, PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 
-pub fn hash_password(password: &str) -> password_hash::Result<String> {
+use crate::domain::user::NewPassword;
+
+pub fn hash_password(password: &NewPassword) -> password_hash::Result<String> {
     let hash = Argon2::default().hash_password(password.as_bytes())?;
     Ok(hash.to_string())
 }

@@ -47,6 +47,8 @@ impl PostRepository for PostgresPostRepository {
         title: &str,
         content: &str,
     ) -> Result<Post, DomainError> {
+        Post::validate_fields(Some(title), Some(content))?;
+
         let post = sqlx::query(
             r#"
             INSERT INTO posts (author_id, title, content)
@@ -59,11 +61,11 @@ impl PostRepository for PostgresPostRepository {
         .bind(content)
         .fetch_one(&self.pool)
         .await
-        .and_then(map_row)
         .map_err(|e| {
             error!(%e, author_id, "failed to create post");
             DomainError::Internal(format!("database error: {}", e))
-        })?;
+        })
+        .and_then(map_row)?;
 
         info!(post_id = post.id, author_id, "post created");
         Ok(post)
@@ -80,11 +82,11 @@ impl PostRepository for PostgresPostRepository {
         .bind(id)
         .fetch_optional(&self.pool)
         .await
-        .and_then(|row| row.map(map_row).transpose())
         .map_err(|e| {
             error!(%e, post_id = id, "failed to fetch post");
             DomainError::Internal(format!("database error: {}", e))
         })
+        .and_then(|row| row.map(map_row).transpose())
     }
 
     async fn update(
@@ -93,6 +95,8 @@ impl PostRepository for PostgresPostRepository {
         title: Option<&str>,
         content: Option<&str>,
     ) -> Result<Post, DomainError> {
+        Post::validate_fields(title, content)?;
+
         let post = sqlx::query(
             r#"
             UPDATE posts
@@ -108,11 +112,11 @@ impl PostRepository for PostgresPostRepository {
         .bind(content)
         .fetch_optional(&self.pool)
         .await
-        .and_then(|row| row.map(map_row).transpose())
         .map_err(|e| {
             error!(%e, post_id = id, "failed to update post");
             DomainError::Internal(format!("database error: {}", e))
-        })?
+        })
+        .and_then(|row| row.map(map_row).transpose())?
         .ok_or(DomainError::PostNotFound(id))?;
 
         info!(post_id = post.id, "post updated");
@@ -156,30 +160,47 @@ impl PostRepository for PostgresPostRepository {
         .bind(i64::from(offset))
         .fetch_all(&self.pool)
         .await
+        .map_err(|e| {
+            error!(%e, limit, offset, "failed to list posts");
+            DomainError::Internal(format!("database error: {}", e))
+        })
         .and_then(|rows| {
-            let total = rows.first().map_or(Ok(0), |row| row.try_get("total"))?;
+            let total = rows
+                .first()
+                .map_or(Ok(0), |row| row.try_get("total"))
+                .map_err(decode_error)?;
             let mut posts = Vec::with_capacity(rows.len());
             for row in rows {
-                if row.try_get::<Option<i64>, _>("id")?.is_some() {
+                if row
+                    .try_get::<Option<i64>, _>("id")
+                    .map_err(decode_error)?
+                    .is_some()
+                {
                     posts.push(map_row(row)?);
                 }
             }
             Ok(PostPage { posts, total })
         })
-        .map_err(|e| {
-            error!(%e, limit, offset, "failed to list posts");
-            DomainError::Internal(format!("database error: {}", e))
-        })
     }
 }
 
-fn map_row(row: PgRow) -> Result<Post, sqlx::Error> {
-    Ok(Post::new(
-        row.try_get("id")?,
-        row.try_get("title")?,
-        row.try_get("content")?,
-        row.try_get("author_id")?,
-        row.try_get("created_at")?,
-        row.try_get("updated_at")?,
-    ))
+fn map_row(row: PgRow) -> Result<Post, DomainError> {
+    let id = row.try_get("id").map_err(decode_error)?;
+    Post::new(
+        id,
+        row.try_get("title").map_err(decode_error)?,
+        row.try_get("content").map_err(decode_error)?,
+        row.try_get("author_id").map_err(decode_error)?,
+        row.try_get("created_at").map_err(decode_error)?,
+        row.try_get("updated_at").map_err(decode_error)?,
+    )
+    .map_err(|error| {
+        error!(%error, post_id = id, "invalid post data in database");
+        DomainError::Internal(format!("invalid post data in database: {error}"))
+    })
+}
+
+fn decode_error(error: sqlx::Error) -> DomainError {
+    error!(%error, "failed to decode post row");
+    DomainError::Internal(format!("failed to decode post row: {error}"))
 }

@@ -6,7 +6,7 @@ use crate::{
     data::user_repository::UserRepository,
     domain::{
         error::DomainError,
-        user::{AuthResponse, LoginRequest, RegisterRequest, User},
+        user::{AuthResponse, LoginRequest, NewPassword, RegisterRequest, User},
     },
     infrastructure::{
         jwt::JwtService,
@@ -25,13 +25,12 @@ impl<R: UserRepository> AuthService<R> {
     }
 
     pub async fn register(&self, request: RegisterRequest) -> Result<AuthResponse, DomainError> {
-        request.validate()?;
-
         let RegisterRequest {
             username,
             email,
             password,
         } = request;
+        let password = NewPassword::try_from(password)?;
 
         let hash = tokio::task::spawn_blocking(move || hash_password(&password))
             .await

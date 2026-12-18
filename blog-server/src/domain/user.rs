@@ -32,6 +32,14 @@ impl User {
         })
     }
 
+    pub fn username(&self) -> &str {
+        &self.username
+    }
+
+    pub fn email(&self) -> &str {
+        &self.email
+    }
+
     pub fn validate_identity(username: &str, email: &str) -> Result<(), DomainError> {
         if username.trim().is_empty() || email.trim().is_empty() {
             return Err(DomainError::Validation(
@@ -46,13 +54,25 @@ impl User {
 
         Ok(())
     }
+}
 
-    pub fn username(&self) -> &str {
-        &self.username
+pub struct NewPassword(String);
+
+impl NewPassword {
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes()
     }
+}
 
-    pub fn email(&self) -> &str {
-        &self.email
+impl TryFrom<String> for NewPassword {
+    type Error = DomainError;
+
+    fn try_from(password: String) -> Result<Self, Self::Error> {
+        if password.is_empty() {
+            return Err(DomainError::Validation("password is required".into()));
+        }
+
+        Ok(Self(password))
     }
 }
 
@@ -61,17 +81,6 @@ pub struct RegisterRequest {
     pub username: String,
     pub email: String,
     pub password: String,
-}
-
-impl RegisterRequest {
-    pub fn validate(&self) -> Result<(), DomainError> {
-        User::validate_identity(&self.username, &self.email)?;
-        if self.password.is_empty() {
-            return Err(DomainError::Validation("password is required".into()));
-        }
-
-        Ok(())
-    }
 }
 
 #[derive(Deserialize)]
