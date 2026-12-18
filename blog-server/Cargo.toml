@@ -8,6 +8,9 @@ name = "blog-server"
 path = "src/main.rs"
 
 [dependencies]
+actix-cors = "0.7"
+actix-web = "4"
+actix-web-httpauth = "0.8"
 anyhow = "1"
 argon2 = { version = "0.6", features = ["getrandom"] }
 async-trait = "0.1"

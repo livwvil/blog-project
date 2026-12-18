@@ -1,15 +1,44 @@
+use std::env::{self, VarError};
+
 use anyhow::Context;
 
 pub struct AppConfig {
+    pub host: String,
+    pub port: u16,
     pub database_url: String,
+    pub jwt_secret: String,
+    pub cors_origins: Vec<String>,
 }
 
 impl AppConfig {
     pub fn from_env() -> anyhow::Result<Self> {
         dotenvy::dotenv().ok();
 
-        let database_url = std::env::var("DATABASE_URL").context("DATABASE_URL must be set")?;
+        let host = env::var("HOST").unwrap_or_else(|_| "127.0.0.1".into());
+        let port = env::var("PORT")
+            .unwrap_or_else(|_| "8080".into())
+            .parse()
+            .context("invalid PORT")?;
+        let database_url = env::var("DATABASE_URL").context("DATABASE_URL must be set")?;
+        let jwt_secret = env::var("JWT_SECRET").context("JWT_SECRET must be set")?;
+        let cors_origins = match env::var("CORS_ORIGINS") {
+            Ok(origins) => origins,
+            Err(VarError::NotPresent) => String::new(),
+            Err(error) => return Err(error).context("invalid CORS_ORIGINS"),
+        };
+        let cors_origins = cors_origins
+            .split(',')
+            .map(str::trim)
+            .filter(|origin| !origin.is_empty())
+            .map(str::to_owned)
+            .collect();
 
-        Ok(Self { database_url })
+        Ok(Self {
+            host,
+            port,
+            database_url,
+            jwt_secret,
+            cors_origins,
+        })
     }
 }
