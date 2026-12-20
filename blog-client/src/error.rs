@@ -4,8 +4,8 @@ use tonic::{Code, Status};
 
 #[derive(Debug, Error)]
 pub enum BlogClientError {
-    #[error("HTTP request failed: {0}")]
-    Http(#[source] reqwest::Error),
+    #[error(transparent)]
+    Http(#[from] HttpError),
     #[error("gRPC request failed: {0}")]
     Grpc(#[source] Status),
     #[error("gRPC connection failed: {0}")]
@@ -20,6 +20,14 @@ pub enum BlogClientError {
     InvalidRequest(String),
 }
 
+#[derive(Debug, Error)]
+pub enum HttpError {
+    #[error("HTTP request failed: {0}")]
+    Reqwest(#[source] reqwest::Error),
+    #[error("unexpected HTTP response status: {0}")]
+    UnexpectedHttpStatus(StatusCode),
+}
+
 impl From<reqwest::Error> for BlogClientError {
     fn from(error: reqwest::Error) -> Self {
         match error.status() {
@@ -29,7 +37,7 @@ impl From<reqwest::Error> for BlogClientError {
             Some(status @ (StatusCode::BAD_REQUEST | StatusCode::CONFLICT)) => {
                 Self::InvalidRequest(status.to_string())
             }
-            _ => Self::Http(error),
+            _ => Self::Http(HttpError::Reqwest(error)),
         }
     }
 }

@@ -5,7 +5,7 @@ mod http_client;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-pub use error::BlogClientError;
+pub use error::{BlogClientError, HttpError};
 
 use grpc_client::GrpcClient;
 use http_client::HttpClient;
@@ -25,7 +25,7 @@ pub struct BlogClient {
 impl BlogClient {
     pub async fn new(transport: Transport) -> Result<Self, BlogClientError> {
         let (http_client, grpc_client) = match &transport {
-            Transport::Http(_) => (Some(HttpClient::new()?), None),
+            Transport::Http(address) => (Some(HttpClient::new(address)?), None),
             Transport::Grpc(address) => (None, Some(GrpcClient::connect(address.clone()).await?)),
         };
 
@@ -43,6 +43,57 @@ impl BlogClient {
 
     pub fn get_token(&self) -> Option<&str> {
         self.token.as_deref()
+    }
+
+    pub async fn register(
+        &mut self,
+        username: &str,
+        email: &str,
+        password: &str,
+    ) -> Result<AuthResponse, BlogClientError> {
+        let response = match self.transport {
+            Transport::Http(_) => {
+                self.http_client
+                    .as_ref()
+                    .expect("HTTP client is initialized for HTTP transport")
+                    .register(username, email, password)
+                    .await
+            }
+            Transport::Grpc(_) => {
+                self.grpc_client
+                    .as_mut()
+                    .expect("gRPC client is initialized for gRPC transport")
+                    .register(username, email, password)
+                    .await
+            }
+        }?;
+        self.set_token(response.token.clone());
+        Ok(response)
+    }
+
+    pub async fn login(
+        &mut self,
+        username: &str,
+        password: &str,
+    ) -> Result<AuthResponse, BlogClientError> {
+        let response = match self.transport {
+            Transport::Http(_) => {
+                self.http_client
+                    .as_ref()
+                    .expect("HTTP client is initialized for HTTP transport")
+                    .login(username, password)
+                    .await
+            }
+            Transport::Grpc(_) => {
+                self.grpc_client
+                    .as_mut()
+                    .expect("gRPC client is initialized for gRPC transport")
+                    .login(username, password)
+                    .await
+            }
+        }?;
+        self.set_token(response.token.clone());
+        Ok(response)
     }
 }
 
