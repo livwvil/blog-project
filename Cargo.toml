@@ -6,3 +6,4 @@ resolver = "3"
 blog-client = { path = "blog-client" }
 blog-proto = { path = "blog-proto" }
 serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
