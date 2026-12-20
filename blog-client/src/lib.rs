@@ -96,6 +96,26 @@ impl BlogClient {
         Ok(response)
     }
 
+    pub async fn create_post(&mut self, title: &str, content: &str) -> Result<Post, BlogClientError> {
+        let token = self.token.as_deref().ok_or(BlogClientError::Unauthorized)?;
+        match self.transport {
+            Transport::Http(_) => {
+                self.http_client
+                    .as_ref()
+                    .expect("HTTP client is initialized for HTTP transport")
+                    .create_post(token, title, content)
+                    .await
+            }
+            Transport::Grpc(_) => {
+                self.grpc_client
+                    .as_mut()
+                    .expect("gRPC client is initialized for gRPC transport")
+                    .create_post(token, title, content)
+                    .await
+            }
+        }
+    }
+
     pub async fn get_post(&mut self, id: i64) -> Result<Post, BlogClientError> {
         match self.transport {
             Transport::Http(_) => {
@@ -110,6 +130,51 @@ impl BlogClient {
                     .as_mut()
                     .expect("gRPC client is initialized for gRPC transport")
                     .get_post(id)
+                    .await
+            }
+        }
+    }
+
+    pub async fn update_post(
+        &mut self,
+        id: i64,
+        title: Option<&str>,
+        content: Option<&str>,
+    ) -> Result<Post, BlogClientError> {
+        let token = self.token.as_deref().ok_or(BlogClientError::Unauthorized)?;
+        match self.transport {
+            Transport::Http(_) => {
+                self.http_client
+                    .as_ref()
+                    .expect("HTTP client is initialized for HTTP transport")
+                    .update_post(token, id, title, content)
+                    .await
+            }
+            Transport::Grpc(_) => {
+                self.grpc_client
+                    .as_mut()
+                    .expect("gRPC client is initialized for gRPC transport")
+                    .update_post(token, id, title, content)
+                    .await
+            }
+        }
+    }
+
+    pub async fn delete_post(&mut self, id: i64) -> Result<(), BlogClientError> {
+        let token = self.token.as_deref().ok_or(BlogClientError::Unauthorized)?;
+        match self.transport {
+            Transport::Http(_) => {
+                self.http_client
+                    .as_ref()
+                    .expect("HTTP client is initialized for HTTP transport")
+                    .delete_post(token, id)
+                    .await
+            }
+            Transport::Grpc(_) => {
+                self.grpc_client
+                    .as_mut()
+                    .expect("gRPC client is initialized for gRPC transport")
+                    .delete_post(token, id)
                     .await
             }
         }

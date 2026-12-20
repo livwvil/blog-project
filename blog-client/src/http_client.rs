@@ -17,6 +17,20 @@ struct LoginRequest<'a> {
 }
 
 #[derive(Serialize)]
+struct CreatePostRequest<'a> {
+    title: &'a str,
+    content: &'a str,
+}
+
+#[derive(Serialize)]
+struct UpdatePostRequest<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content: Option<&'a str>,
+}
+
+#[derive(Serialize)]
 struct ListPostsQuery {
     #[serde(skip_serializing_if = "Option::is_none")]
     limit: Option<u32>,
@@ -67,10 +81,52 @@ impl HttpClient {
         Ok(check_response(response).await?.json().await?)
     }
 
+    pub async fn create_post(
+        &self,
+        token: &str,
+        title: &str,
+        content: &str,
+    ) -> Result<Post, BlogClientError> {
+        let url = format!("{}/api/posts", self.base_url);
+        let response = self
+            .client
+            .post(url)
+            .bearer_auth(token)
+            .json(&CreatePostRequest { title, content })
+            .send()
+            .await?;
+        Ok(check_response(response).await?.json().await?)
+    }
+
     pub async fn get_post(&self, id: i64) -> Result<Post, BlogClientError> {
         let url = format!("{}/api/posts/{id}", self.base_url);
         let response = self.client.get(url).send().await?;
         Ok(check_response(response).await?.json().await?)
+    }
+
+    pub async fn update_post(
+        &self,
+        token: &str,
+        id: i64,
+        title: Option<&str>,
+        content: Option<&str>,
+    ) -> Result<Post, BlogClientError> {
+        let url = format!("{}/api/posts/{id}", self.base_url);
+        let response = self
+            .client
+            .put(url)
+            .bearer_auth(token)
+            .json(&UpdatePostRequest { title, content })
+            .send()
+            .await?;
+        Ok(check_response(response).await?.json().await?)
+    }
+
+    pub async fn delete_post(&self, token: &str, id: i64) -> Result<(), BlogClientError> {
+        let url = format!("{}/api/posts/{id}", self.base_url);
+        let response = self.client.delete(url).bearer_auth(token).send().await?;
+        check_response(response).await?;
+        Ok(())
     }
 
     pub async fn list_posts(

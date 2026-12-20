@@ -45,14 +45,52 @@ impl GrpcClient {
         Ok(response.into_inner().try_into()?)
     }
 
+    pub async fn create_post(
+        &mut self,
+        token: &str,
+        title: &str,
+        content: &str,
+    ) -> Result<Post, BlogClientError> {
+        let request = authenticated_request(
+            proto::CreatePostRequest {
+                title: title.to_owned(),
+                content: content.to_owned(),
+            },
+            token,
+        )?;
+        let response = self.client.create_post(request).await?;
+        Ok(response.into_inner().try_into()?)
+    }
+
     pub async fn get_post(&mut self, id: i64) -> Result<Post, BlogClientError> {
         let request = Request::new(proto::GetPostRequest { id });
         let response = self.client.get_post(request).await?;
-        let post = response
-            .into_inner()
-            .post
-            .ok_or_else(|| Status::data_loss("missing post in response"))?;
-        Ok(post.try_into()?)
+        Ok(response.into_inner().try_into()?)
+    }
+
+    pub async fn update_post(
+        &mut self,
+        token: &str,
+        id: i64,
+        title: Option<&str>,
+        content: Option<&str>,
+    ) -> Result<Post, BlogClientError> {
+        let request = authenticated_request(
+            proto::UpdatePostRequest {
+                id,
+                title: title.map(str::to_owned),
+                content: content.map(str::to_owned),
+            },
+            token,
+        )?;
+        let response = self.client.update_post(request).await?;
+        Ok(response.into_inner().try_into()?)
+    }
+
+    pub async fn delete_post(&mut self, token: &str, id: i64) -> Result<(), BlogClientError> {
+        let request = authenticated_request(proto::DeletePostRequest { id }, token)?;
+        self.client.delete_post(request).await?;
+        Ok(())
     }
 
     pub async fn list_posts(
@@ -76,6 +114,17 @@ impl GrpcClient {
     }
 }
 
+fn authenticated_request<T>(message: T, token: &str) -> Result<Request<T>, BlogClientError> {
+    let mut authorization: tonic::metadata::MetadataValue<_> = format!("Bearer {token}")
+        .parse()
+        .map_err(|_| BlogClientError::Unauthorized)?;
+    authorization.set_sensitive(true);
+
+    let mut request = Request::new(message);
+    request.metadata_mut().insert("authorization", authorization);
+    Ok(request)
+}
+
 impl TryFrom<proto::AuthResponse> for AuthResponse {
     type Error = Status;
 
@@ -97,6 +146,17 @@ impl TryFrom<proto::AuthResponse> for AuthResponse {
                 created_at,
             },
         })
+    }
+}
+
+impl TryFrom<proto::PostResponse> for Post {
+    type Error = Status;
+
+    fn try_from(response: proto::PostResponse) -> Result<Self, Self::Error> {
+        response
+            .post
+            .ok_or_else(|| Status::data_loss("missing post in response"))?
+            .try_into()
     }
 }
 
