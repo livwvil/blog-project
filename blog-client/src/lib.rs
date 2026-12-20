@@ -1,1 +1,79 @@
+mod error;
+mod grpc_client;
+mod http_client;
 
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+pub use error::BlogClientError;
+
+use grpc_client::GrpcClient;
+use http_client::HttpClient;
+
+pub enum Transport {
+    Http(String),
+    Grpc(String),
+}
+
+pub struct BlogClient {
+    transport: Transport,
+    http_client: Option<HttpClient>,
+    grpc_client: Option<GrpcClient>,
+    token: Option<String>,
+}
+
+impl BlogClient {
+    pub async fn new(transport: Transport) -> Result<Self, BlogClientError> {
+        let (http_client, grpc_client) = match &transport {
+            Transport::Http(_) => (Some(HttpClient::new()?), None),
+            Transport::Grpc(address) => (None, Some(GrpcClient::connect(address.clone()).await?)),
+        };
+
+        Ok(Self {
+            transport,
+            http_client,
+            grpc_client,
+            token: None,
+        })
+    }
+
+    pub fn set_token(&mut self, token: String) {
+        self.token = Some(token);
+    }
+
+    pub fn get_token(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct AuthResponse {
+    pub token: String,
+    pub user: User,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct User {
+    pub id: i64,
+    pub username: String,
+    pub email: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Post {
+    pub id: i64,
+    pub title: String,
+    pub content: String,
+    pub author_id: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct ListPostsResponse {
+    pub posts: Vec<Post>,
+    pub total: i64,
+    pub limit: u32,
+    pub offset: u32,
+}
