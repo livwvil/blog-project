@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Блог</title>
+    <style>
+      body {
+        max-width: 42rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        font: 1rem/1.5 system-ui, sans-serif;
+      }
+
+      fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+      section, form { margin-block: 1rem; }
+      form label { display: block; margin-block: 0.5rem; }
+      input, textarea, button { font: inherit; }
+      input, textarea {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        padding: 0.25rem 0.5rem;
+      }
+
+      article { border-top: 1px solid #ccc; padding-block: 0.5rem; overflow-wrap: anywhere; }
+      article p { white-space: pre-wrap; }
+      #error { color: #a12121; overflow-wrap: anywhere; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Блог</h1>
+      <p id="auth-status" role="status">Подключение к блогу…</p>
+      <p id="error" role="alert" tabindex="-1"></p>
+
+      <fieldset id="controls" disabled aria-label="Управление блогом">
+        <div id="guest-actions" hidden>
+          <section aria-labelledby="register-title">
+            <h2 id="register-title">Регистрация</h2>
+            <form id="register">
+              <label>Имя пользователя <input name="username" autocomplete="username" required></label>
+              <label>Эл. почта <input type="email" name="email" autocomplete="email" required></label>
+              <label>Пароль <input type="password" name="password" autocomplete="new-password" required></label>
+              <button type="submit">Зарегистрироваться</button>
+            </form>
+          </section>
+
+          <section aria-labelledby="login-title">
+            <h2 id="login-title">Вход</h2>
+            <form id="login">
+              <label>Имя пользователя <input name="username" autocomplete="username" required></label>
+              <label>Пароль <input type="password" name="password" autocomplete="current-password" required></label>
+              <button type="submit">Войти</button>
+            </form>
+          </section>
+        </div>
+
+        <section id="member-actions" aria-labelledby="create-title" hidden>
+          <button type="button" id="logout">Выйти</button>
+          <h2 id="create-title">Новый пост</h2>
+          <form id="create-post">
+            <label>Заголовок <input name="title" required></label>
+            <label>Текст <textarea name="content" rows="4" required></textarea></label>
+            <button type="submit">Опубликовать</button>
+          </form>
+        </section>
+
+        <section aria-labelledby="posts-title">
+          <h2 id="posts-title">Посты</h2>
+          <form id="edit-post" aria-labelledby="edit-title" hidden>
+            <h3 id="edit-title">Редактирование поста</h3>
+            <label>Заголовок <input name="title" required></label>
+            <label>Текст <textarea name="content" rows="4" required></textarea></label>
+            <button type="submit">Сохранить</button>
+            <button type="button" id="cancel-edit">Отмена</button>
+          </form>
+          <p id="posts-status" role="status" hidden></p>
+          <button type="button" id="retry-posts" hidden>Повторить загрузку</button>
+          <div id="posts"></div>
+        </section>
+      </fieldset>
+    </main>
+
+    <script type="module">
+      const apiBaseUrl = "http://localhost:8080";
+      const controls = document.getElementById("controls");
+      const authStatus = document.getElementById("auth-status");
+      const guestActions = document.getElementById("guest-actions");
+      const memberActions = document.getElementById("member-actions");
+      const errorMessage = document.getElementById("error");
+      const postsStatus = document.getElementById("posts-status");
+      const retryPosts = document.getElementById("retry-posts");
+      const postList = document.getElementById("posts");
+      const editForm = document.getElementById("edit-post");
+
+      let app;
+      let posts = [];
+      let editingId;
+
+      function showError(message) {
+        errorMessage.textContent = message;
+        errorMessage.focus();
+      }
+
+      async function run(action) {
+        if (controls.disabled) return;
+        controls.disabled = true;
+        errorMessage.textContent = "";
+        try {
+          await action();
+        } catch (error) {
+          showError(error instanceof Error ? error.message : String(error));
+        } finally {
+          controls.disabled = false;
+        }
+      }
+
+      function onSubmit(form, action) {
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          if (controls.disabled) return;
+          const fields = Object.fromEntries(new FormData(form));
+
+          run(async () => {
+            for (const [name, value] of Object.entries(fields)) {
+              const empty = name === "password" ? value === "" : value.trim() === "";
+              if (empty) {
+                const label = form.elements.namedItem(name).labels[0].textContent.trim();
+                throw new Error(`Заполните поле «${label}».`);
+              }
+            }
+            await action(fields, form);
+          });
+        });
+      }
+
+      function updateAuth() {
+        const signedIn = app.is_authenticated();
+        authStatus.textContent = signedIn ? "Вы вошли в блог." : "Вы не вошли в блог.";
+        guestActions.hidden = signedIn;
+        memberActions.hidden = !signedIn;
+        closeEditor();
+        renderPosts();
+      }
+
+      function closeEditor() {
+        editingId = undefined;
+        editForm.hidden = true;
+        editForm.reset();
+      }
+
+      function openEditor(post) {
+        editingId = post.id;
+        editForm.elements.namedItem("title").value = post.title;
+        editForm.elements.namedItem("content").value = post.content;
+        editForm.hidden = false;
+        editForm.elements.namedItem("title").focus();
+      }
+
+      function renderPosts() {
+        const userId = app.current_user_id();
+        postList.replaceChildren();
+
+        for (const post of posts) {
+          const article = document.createElement("article");
+          const title = document.createElement("h3");
+          const content = document.createElement("p");
+          title.textContent = post.title;
+          content.textContent = post.content;
+          article.append(title, content);
+
+          if (userId === post.author_id) {
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.textContent = post.title;
+            editButton.setAttribute("aria-label", `Редактировать пост «${post.title}»`);
+            editButton.addEventListener("click", () => openEditor(post));
+            title.replaceChildren(editButton);
+
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.textContent = "Удалить";
+            deleteButton.addEventListener("click", () => run(async () => {
+              await app.delete_post(post.id);
+              if (editingId === post.id) closeEditor();
+              await loadPosts();
+            }));
+            article.append(deleteButton);
+          }
+
+          postList.append(article);
+        }
+      }
+
+      async function loadPosts() {
+        postsStatus.hidden = false;
+        postsStatus.textContent = "Загрузка постов…";
+        retryPosts.hidden = true;
+        try {
+          posts = await app.load_posts();
+          postsStatus.textContent = posts.length ? "" : "Пока нет постов.";
+          postsStatus.hidden = posts.length > 0;
+        } catch (error) {
+          posts = [];
+          postsStatus.textContent = "Не удалось загрузить список постов.";
+          retryPosts.hidden = false;
+          throw error;
+        } finally {
+          renderPosts();
+        }
+      }
+
+      onSubmit(document.getElementById("register"), async ({ username, email, password }, form) => {
+        await app.register(username, email, password);
+        form.reset();
+        updateAuth();
+      });
+
+      onSubmit(document.getElementById("login"), async ({ username, password }, form) => {
+        await app.login(username, password);
+        form.reset();
+        updateAuth();
+      });
+
+      onSubmit(document.getElementById("create-post"), async ({ title, content }, form) => {
+        await app.create_post(title, content);
+        form.reset();
+        await loadPosts();
+      });
+
+      onSubmit(editForm, async ({ title, content }) => {
+        await app.update_post(editingId, title, content);
+        closeEditor();
+        await loadPosts();
+      });
+
+      document.getElementById("logout").addEventListener("click", () => run(() => {
+        app.logout();
+        updateAuth();
+      }));
+      document.getElementById("cancel-edit").addEventListener("click", closeEditor);
+      retryPosts.addEventListener("click", () => run(loadPosts));
+
+      try {
+        const { default: init, BlogApp } = await import("./blog-wasm/pkg/blog_wasm.js");
+        await init();
+        app = new BlogApp(apiBaseUrl);
+        updateAuth();
+        controls.disabled = false;
+        await run(loadPosts);
+      } catch (error) {
+        authStatus.textContent = "Блог недоступен.";
+        showError(`Не удалось загрузить WASM-модуль. ${error}`);
+      }
+    </script>
+  </body>
+</html>
