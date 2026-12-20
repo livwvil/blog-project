@@ -95,6 +95,48 @@ impl BlogClient {
         self.set_token(response.token.clone());
         Ok(response)
     }
+
+    pub async fn get_post(&mut self, id: i64) -> Result<Post, BlogClientError> {
+        match self.transport {
+            Transport::Http(_) => {
+                self.http_client
+                    .as_ref()
+                    .expect("HTTP client is initialized for HTTP transport")
+                    .get_post(id)
+                    .await
+            }
+            Transport::Grpc(_) => {
+                self.grpc_client
+                    .as_mut()
+                    .expect("gRPC client is initialized for gRPC transport")
+                    .get_post(id)
+                    .await
+            }
+        }
+    }
+
+    pub async fn list_posts(
+        &mut self,
+        limit: Option<u32>,
+        offset: u32,
+    ) -> Result<ListPostsResponse, BlogClientError> {
+        match self.transport {
+            Transport::Http(_) => {
+                self.http_client
+                    .as_ref()
+                    .expect("HTTP client is initialized for HTTP transport")
+                    .list_posts(limit, offset)
+                    .await
+            }
+            Transport::Grpc(_) => {
+                self.grpc_client
+                    .as_mut()
+                    .expect("gRPC client is initialized for gRPC transport")
+                    .list_posts(limit, offset)
+                    .await
+            }
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]
