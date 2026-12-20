@@ -1,7 +1,11 @@
+use std::time::Duration;
+
 use reqwest::{Client, Response, StatusCode};
 use serde::{Deserialize, Serialize};
 
 use crate::{AuthResponse, BlogClientError, HttpError, ListPostsResponse, Post};
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Serialize)]
 struct RegisterRequest<'a> {
@@ -49,7 +53,7 @@ pub struct HttpClient {
 
 impl HttpClient {
     pub fn new(address: &str) -> Result<Self, reqwest::Error> {
-        let client = Client::builder().build()?;
+        let client = Client::builder().timeout(REQUEST_TIMEOUT).build()?;
         let base_url = address.trim_end_matches('/').to_owned();
         Ok(Self { client, base_url })
     }
