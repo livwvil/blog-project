@@ -83,7 +83,6 @@
     </main>
 
     <script type="module">
-      const apiBaseUrl = "http://localhost:8080";
       const controls = document.getElementById("controls");
       const authStatus = document.getElementById("auth-status");
       const guestActions = document.getElementById("guest-actions");
@@ -97,6 +96,7 @@
       let app;
       let posts = [];
       let editingId;
+      let signedIn;
 
       function showError(message) {
         errorMessage.textContent = message;
@@ -136,7 +136,9 @@
       }
 
       function updateAuth() {
-        const signedIn = app.is_authenticated();
+        const authenticated = app.is_authenticated();
+        if (signedIn === authenticated) return;
+        signedIn = authenticated;
         authStatus.textContent = signedIn ? "Вы вошли в блог." : "Вы не вошли в блог.";
         guestActions.hidden = signedIn;
         memberActions.hidden = !signedIn;
@@ -245,8 +247,9 @@
       try {
         const { default: init, BlogApp } = await import("./blog-wasm/pkg/blog_wasm.js");
         await init();
-        app = new BlogApp(apiBaseUrl);
+        app = new BlogApp();
         updateAuth();
+        setInterval(updateAuth, 1000);
         controls.disabled = false;
         await run(loadPosts);
       } catch (error) {

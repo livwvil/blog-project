@@ -16,7 +16,7 @@ impl AppConfig {
     pub fn from_env() -> anyhow::Result<Self> {
         dotenvy::dotenv().ok();
 
-        let host = env::var("HOST").unwrap_or_else(|_| "127.0.0.1".into());
+        let host = env::var("HOST").unwrap_or_else(|_| "0.0.0.0".into());
         let port = env::var("PORT")
             .unwrap_or_else(|_| "8080".into())
             .parse()

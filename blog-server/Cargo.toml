@@ -15,15 +15,15 @@ anyhow = "1"
 argon2 = { version = "0.6", features = ["getrandom"] }
 async-trait = "0.1"
 blog-proto.workspace = true
-chrono = { version = "0.4", features = ["serde"] }
+chrono.workspace = true
 dotenvy = "0.15"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
-prost-types = "0.12"
+prost-types.workspace = true
 serde.workspace = true
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "chrono"] }
-thiserror = "2"
+thiserror.workspace = true
 tokio = { workspace = true, features = ["net"] }
 tokio-stream = { version = "0.1", features = ["net"] }
-tonic = "0.11"
+tonic.workspace = true
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "time"] }

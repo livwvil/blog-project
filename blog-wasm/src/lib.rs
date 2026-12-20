@@ -4,7 +4,9 @@ use gloo_net::http::{Request, RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 use web_sys::Storage;
+use web_sys::js_sys::Date;
 
+const API_BASE_URL: &str = "http://localhost:8080";
 const PAGE_LIMIT: u32 = 100;
 const TOKEN_STORAGE_KEY: &str = "blog_token";
 
@@ -69,6 +71,7 @@ struct User {
 #[derive(Deserialize)]
 struct TokenClaims {
     user_id: i64,
+    exp: i64,
 }
 
 #[derive(Deserialize)]
@@ -86,12 +89,12 @@ pub struct BlogApp {
 #[wasm_bindgen]
 impl BlogApp {
     #[wasm_bindgen(constructor)]
-    pub fn new(api_base_url: &str) -> Self {
-        Self {
-            api_base_url: api_base_url.trim_end_matches('/').to_owned(),
+    pub fn new() -> Result<BlogApp, JsValue> {
+        Ok(Self {
+            api_base_url: API_BASE_URL.to_owned(),
             token: RefCell::new(get_token_from_storage().ok().flatten()),
             auth_request_id: Cell::new(0),
-        }
+        })
     }
 
     pub async fn register(
@@ -122,8 +125,8 @@ impl BlogApp {
         Ok(())
     }
 
-    pub fn is_authenticated(&self) -> bool {
-        self.token.borrow().is_some()
+    pub fn is_authenticated(&self) -> Result<JsValue, JsValue> {
+        Ok(JsValue::from_bool(self.current_user_id().is_some()))
     }
 
     pub fn current_user_id(&self) -> Option<i64> {
@@ -134,7 +137,7 @@ impl BlogApp {
         let decoded = web_sys::window()?.atob(&base64).ok()?;
         let bytes: Vec<u8> = decoded.chars().map(|character| character as u8).collect();
         let claims: TokenClaims = serde_json::from_slice(&bytes).ok()?;
-        Some(claims.user_id)
+        (Date::now() / 1000.0 < claims.exp as f64).then_some(claims.user_id)
     }
 
     pub async fn create_post(&self, title: String, content: String) -> Result<JsValue, JsValue> {
